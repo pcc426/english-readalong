@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Sidebar from "@/components/shell/Sidebar";
 import TopNav from "@/components/shell/TopNav";
+import SiteFooter from "@/components/shared/SiteFooter";
 import type { Account } from "@/components/shell/types";
 
 export default function ShellLayout({
@@ -83,7 +84,10 @@ export default function ShellLayout({
           collapsed={collapsed}
           onToggleSidebar={toggleSidebar}
         />
-        <main className="min-h-0 flex-1 overflow-y-auto pb-12">{children}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          {children}
+          <SiteFooter />
+        </main>
       </div>
     </div>
   );

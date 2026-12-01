@@ -44,7 +44,8 @@ describe("buildPreviewDetail（票 08：草稿组装不落盘的预览内容）"
       makeDraft({ posterPath: "acc-1/video.poster.jpg" }),
       [sentence()]
     ).unit;
-    expect(withPoster.poster).toBe("/api/media/acc-1/video.poster.jpg");
+    // V0.4.4：封面原地覆盖，URL 带 updated_at 版本破缓存
+    expect(withPoster.poster).toMatch(/^\/api\/media\/acc-1\/video\.poster\.jpg\?v=/);
     expect(buildPreviewDetail(makeDraft(), [sentence()]).unit.poster).toBeNull();
   });
 

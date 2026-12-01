@@ -12,7 +12,12 @@ export type EditableDraft =
   | { ok: true; db: Db; draft: Draft }
   | { ok: false; response: NextResponse };
 
-export function resolveEditableDraft(req: Request, id: string): EditableDraft {
+export function resolveEditableDraft(
+  req: Request,
+  id: string,
+  /** 409 文案里的对象名：句子端点用默认；换封面端点传「封面」（V0.4.4） */
+  editableLabel = "句子"
+): EditableDraft {
   const auth = requireAccount(req);
   if (!auth.ok) return { ok: false, response: auth.response };
   const db = openDb(dbPath());
@@ -31,7 +36,7 @@ export function resolveEditableDraft(req: Request, id: string): EditableDraft {
       response: errorResponse(
         409,
         "DRAFT_NOT_EDITABLE",
-        "草稿当前状态不可编辑句子"
+        `草稿当前状态不可编辑${editableLabel}`
       ),
     };
   }

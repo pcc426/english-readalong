@@ -4,6 +4,7 @@
 // UI 不做自动化测试，走手工验收清单（spec · Testing Decisions）。
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import SiteFooter from "@/components/shared/SiteFooter";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -46,11 +47,12 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-5 pb-12">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-3xl bg-white p-8 shadow-md ring-1 ring-slate-100"
-      >
+    <main className="flex min-h-screen flex-col px-5">
+      <div className="flex flex-1 items-center justify-center">
+        <form
+          onSubmit={handleSubmit}
+          className="w-full max-w-sm rounded-3xl bg-white p-8 shadow-md ring-1 ring-slate-100"
+        >
         <h1 className="text-3xl font-bold tracking-tight">英语跟读</h1>
         <p className="mt-2 text-lg text-slate-500">家长登录后开始练习</p>
 
@@ -93,7 +95,9 @@ export default function LoginPage() {
         >
           {submitting ? "登录中…" : "登录"}
         </button>
-      </form>
+        </form>
+      </div>
+      <SiteFooter />
     </main>
   );
 }

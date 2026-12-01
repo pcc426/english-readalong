@@ -91,6 +91,147 @@ export function getPosterExtractor(): PosterExtractor {
   return override ?? createPosterExtractor(execFfmpeg);
 }
 
+// ── 指定秒数抽帧（V0.4.4 换封面）────────────────────────────────────────────
+// 与上面的上传默认封面不同：调用方指定秒数（0:05 / 0:10），视频不足该时长时
+// 回退「最后一帧」（-sseof -0.5），而不是回退 0.2s。失败一律吞错返回 false。
+
+export type FrameExtractor = (
+  videoAbsPath: string,
+  outAbsPath: string,
+  seconds: number
+) => Promise<boolean>;
+
+/** 视频尾帧参数：-sseof 在输入前定位到 EOF 前 0.5s 再取一帧 */
+function lastFrameArgs(video: string, poster: string): string[] {
+  return [
+    "-y",
+    "-sseof",
+    "-0.5",
+    "-i",
+    video,
+    "-frames:v",
+    "1",
+    "-vf",
+    "scale=360:-2",
+    "-q:v",
+    "4",
+    poster,
+  ];
+}
+
+export function createFrameExtractor(
+  run: FfmpegRunner,
+  bin = "ffmpeg"
+): FrameExtractor {
+  return async (video, out, seconds) => {
+    try {
+      await run(bin, frameArgs(String(seconds), video, out));
+    } catch (err) {
+      rmSync(out, { force: true });
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+    }
+    if (posterWritten(out)) return true;
+    rmSync(out, { force: true });
+    try {
+      await run(bin, lastFrameArgs(video, out));
+    } catch {
+      rmSync(out, { force: true });
+      return false;
+    }
+    if (posterWritten(out)) return true;
+    rmSync(out, { force: true });
+    return false;
+  };
+}
+
+let frameOverride: FrameExtractor | null = null;
+
+export function setFrameExtractor(extractor: FrameExtractor | null) {
+  frameOverride = extractor;
+}
+
+export function getFrameExtractor(): FrameExtractor {
+  return frameOverride ?? createFrameExtractor(execFfmpeg);
+}
+
+// ── 上传图规范化（V0.4.4 换封面）────────────────────────────────────────────
+// 统一缩到宽 ≤720 的 JPEG（-q:v 4）；PNG 透明部分按黑底合成。
+// scale 表达式里的单引号供 ffmpeg 的 filter 解析器识别逗号，execFile 不剥壳引号。
+
+export type ImageNormalizer = (
+  inputAbsPath: string,
+  outAbsPath: string
+) => Promise<boolean>;
+
+function normalizeArgs(input: string, out: string): string[] {
+  return [
+    "-y",
+    "-i",
+    input,
+    "-vf",
+    "scale='min(720,iw)':-2",
+    "-q:v",
+    "4",
+    out,
+  ];
+}
+
+export function createImageNormalizer(
+  run: FfmpegRunner,
+  bin = "ffmpeg"
+): ImageNormalizer {
+  return async (input, out) => {
+    try {
+      await run(bin, normalizeArgs(input, out));
+    } catch {
+      rmSync(out, { force: true });
+      return false;
+    }
+    if (posterWritten(out)) return true;
+    rmSync(out, { force: true });
+    return false;
+  };
+}
+
+let normalizerOverride: ImageNormalizer | null = null;
+
+export function setImageNormalizer(normalizer: ImageNormalizer | null) {
+  normalizerOverride = normalizer;
+}
+
+export function getImageNormalizer(): ImageNormalizer {
+  return normalizerOverride ?? createImageNormalizer(execFfmpeg);
+}
+
+/**
+ * 换封面候选文件相对路径（V0.4.4）：与最终封面同目录、不同名——
+ * <base>.frame-05.jpg / <base>.frame-10.jpg / <base>.poster.upload.jpg。
+ * 这些是暂存文件，只有被选中提交时才复制覆盖到 <base>.poster.jpg。
+ */
+export type PosterCandidateTag = "frame-05" | "frame-10" | "upload";
+
+export function posterCandidateRelPathFor(
+  videoRelPath: string,
+  tag: PosterCandidateTag
+): string {
+  const dot = videoRelPath.lastIndexOf(".");
+  const slash = videoRelPath.lastIndexOf("/");
+  const base = dot > slash ? videoRelPath.slice(0, dot) : videoRelPath;
+  return tag === "upload" ? `${base}.poster.upload.jpg` : `${base}.${tag}.jpg`;
+}
+
+/** 归一化前的上传原图暂存路径（保留原扩展名，ffmpeg 按内容探测） */
+export function posterUploadSourceRelPathFor(
+  videoRelPath: string,
+  ext: string
+): string {
+  const dot = videoRelPath.lastIndexOf(".");
+  const slash = videoRelPath.lastIndexOf("/");
+  const base = dot > slash ? videoRelPath.slice(0, dot) : videoRelPath;
+  return `${base}.poster.upload.${ext}`;
+}
+
+
 /**
  * 封面相对引用派生：与视频同形（<accountId>/<file>），但与视频不同名——
  * <同名>.poster.jpg 落同一账号目录（uploads 根下）。

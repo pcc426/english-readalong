@@ -6,9 +6,10 @@ import { requireAccount } from "@/lib/auth/guard";
 import { openDb, dbPath } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
 import { deleteDraft, getDraft, listDraftSentences, setDraftTitle } from "@/lib/drafts/repo";
+import { deleteDraftPosterFiles } from "@/lib/drafts/poster-change";
 import { getDraftModule } from "@/lib/drafts/standard-drafts";
 import { deleteUploadVideo } from "@/lib/drafts/storage";
-import { mediaUrl } from "@/lib/media-url";
+import { mediaUrl, versionedMediaUrl } from "@/lib/media-url";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +38,11 @@ export async function GET(req: Request, ctx: Ctx) {
         videoPath: draft.videoPath,
         videoUrl: mediaUrl(draft.videoPath),
         // 封面（票 01）：与视频同形相对引用 + 鉴权媒体路由 URL；未抽成时为 null
+        // （V0.4.4 换封面原地覆盖，URL 用 updated_at 破缓存）
         posterPath: draft.posterPath,
-        posterUrl: draft.posterPath ? mediaUrl(draft.posterPath) : null,
+        posterUrl: draft.posterPath
+          ? versionedMediaUrl(draft.posterPath, draft.updatedAt)
+          : null,
         transcribeError: draft.transcribeError,
         createdAt: draft.createdAt,
         sentences: listDraftSentences(db, draft.id),
@@ -62,6 +66,8 @@ export async function DELETE(req: Request, ctx: Ctx) {
     deleteDraft(db, id);
     // 文件已不在（先前的清理/写盘中断）不算错——rm force 语义
     deleteUploadVideo(draft.videoPath);
+    // V0.4.4：封面与换封面暂存候选一起清，避免留下孤儿图片
+    deleteDraftPosterFiles(draft);
     return NextResponse.json({ ok: true });
   } finally {
     db.close();

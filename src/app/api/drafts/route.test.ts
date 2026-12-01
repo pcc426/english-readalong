@@ -78,8 +78,9 @@ describe("GET /api/drafts · posterUrl（票 01）", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     const withItem = body.drafts.find((d: { id: string }) => d.id === withPoster);
-    expect(withItem.posterUrl).toBe(
-      `/api/media/${mine}/${withPoster}.poster.jpg`
+    // V0.4.4：封面原地覆盖，URL 带 updated_at 版本破缓存
+    expect(withItem.posterUrl).toMatch(
+      new RegExp(`^/api/media/${mine}/${withPoster}\\.poster\\.jpg\\?v=`)
     );
     const noItem = body.drafts.find((d: { id: string }) => d.id !== withPoster);
     expect(noItem.posterUrl).toBeNull();

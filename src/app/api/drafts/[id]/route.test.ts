@@ -116,7 +116,10 @@ describe("GET /api/drafts/[id]", () => {
     });
     const okBody = await ok.json();
     expect(okBody.draft.posterPath).toBe(`${mine}/${withPoster}.poster.jpg`);
-    expect(okBody.draft.posterUrl).toBe(`/api/media/${mine}/${withPoster}.poster.jpg`);
+    // V0.4.4：封面原地覆盖，URL 带 updated_at 版本破缓存
+    expect(okBody.draft.posterUrl).toMatch(
+      new RegExp(`^/api/media/${mine}/${withPoster}\\.poster\\.jpg\\?v=`)
+    );
 
     const bare = seedDraft(db, mine, "没封面");
     const res = await GET(reqWith("GET", "parent@test.com", bare), {

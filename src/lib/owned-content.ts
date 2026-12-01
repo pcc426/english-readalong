@@ -14,7 +14,9 @@ import { bestAttemptsBySentence, completionDistribution } from "@/lib/domain/sta
 import { encouragementFor } from "@/lib/domain/encouragement";
 import { beijingToday } from "@/lib/domain/beijing-date";
 import { latestAwardedRunStars, weeklyRunsFor } from "@/lib/domain/star-ledger";
+import { statSync } from "node:fs";
 import { mediaUrl } from "@/lib/media-url";
+import { videoAbsPath } from "@/lib/drafts/storage";
 
 /**
  * 内部 /media/ 地址 → 鉴权媒体路由（票 01/05）：上传类内容（自定义与标准上传）
@@ -30,6 +32,21 @@ function authMediaUrl(source: string, ref: string): string {
     return `/api/media/shipped/${encodeURIComponent(name)}`;
   }
   return ref;
+}
+
+/**
+ * 封面地址（V0.4.4）：换封面是原地覆盖固定路径，上传类封面用文件 mtime 作
+ * ?v= 破缓存（stat 失败按无版本处理）；其余沿用 authMediaUrl 改写。
+ */
+function authPosterUrl(source: string, ref: string): string {
+  const url = authMediaUrl(source, ref);
+  if (source !== "custom-upload" && source !== "standard-upload") return url;
+  try {
+    const mtime = statSync(videoAbsPath(ref.replace(/^\/media\//, ""))).mtimeMs;
+    return `${url}?v=${Math.round(mtime)}`;
+  } catch {
+    return url;
+  }
 }
 
 /**
@@ -66,7 +83,7 @@ export function ownedContentDetail(
   // 走 /api/media/shipped/<文件名> 鉴权命名空间。封面（票 01）与视频同一套改写。
   unit.video = authMediaUrl(unit.source, unit.video);
   if (unit.poster) {
-    unit.poster = authMediaUrl(unit.source, unit.poster);
+    unit.poster = authPosterUrl(unit.source, unit.poster);
   }
   return unit;
 }
@@ -98,8 +115,9 @@ export function ownedContentOverview(
       u.latestRunStars = latestAwardedRunStars(db, accountId, pack.id);
       u.weeklyRuns = weeklyRunsFor(db, accountId, pack.id, today);
       // 封面（票 05 网格卡）：列表行的 /media/ 内部地址同样改写为鉴权路由
+      // （V0.4.4 换封面原地覆盖，上传类带 mtime 版本破缓存）
       if (u.poster) {
-        u.poster = authMediaUrl(u.source, u.poster);
+        u.poster = authPosterUrl(u.source, u.poster);
       }
     }
   } finally {

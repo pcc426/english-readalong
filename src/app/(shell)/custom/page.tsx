@@ -14,6 +14,7 @@ import { WEEKLY_RUN_LIMIT } from "@/lib/domain/limits";
 import { STATUS_BADGES, TRANSCRIBE_FAILED_BADGE, TRANSCRIBE_FAILED_HINT, type DraftStatusUI } from "@/components/shared/draft-ui";
 import { readUploadHint, UPLOAD_WATCH_MS } from "@/components/shared/upload-handoff";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { CoverDialog } from "@/components/shared/CoverDialog";
 import {
   parseTabParam,
   tabOfStatus,
@@ -63,6 +64,8 @@ function CustomListInner() {
   const [confirming, setConfirming] = useState<DraftOverview | null>(null);
   // 本周练满上限的已定稿卡片：点卡不跳转，只弹限次说明（V0.4 账本口径）
   const [capped, setCapped] = useState<DraftOverview | null>(null);
+  // 换封面弹框（V0.4.4）：仅「未校对」卡片有入口
+  const [covering, setCovering] = useState<DraftOverview | null>(null);
 
   // 转写中卡片的自动刷新间隔（V0.4.2）：转写完成后无需手动刷新即出现「去校对」
   const TRANSCRIBING_POLL_MS = 3000;
@@ -242,6 +245,14 @@ function CustomListInner() {
         contentType="custom"
       />
 
+      <CoverDialog
+        open={covering !== null}
+        draftId={covering?.id ?? null}
+        title={covering?.title ?? ""}
+        onClose={() => setCovering(null)}
+        onReplaced={() => void loadDrafts()}
+      />
+
       <ConfirmDialog
         open={confirming !== null}
         onClose={() => setConfirming(null)}
@@ -318,9 +329,13 @@ function CustomListInner() {
               <span />
             )}
           </div>
-          {/* V0.3.4 验收调整：CTA 与删除同排、底部对齐（一大一小） */}
+          {/* V0.3.4 验收调整：CTA 与删除同排、底部对齐（一大一小）。
+              V0.4.4：「换封面」与「去校对」同列上下排（卡片 180px 宽，三个按钮一行放不下） */}
           <div className="mt-auto flex items-end justify-between gap-2 pt-2">
-            <span className="text-lg font-extrabold">{cta(draft)}</span>
+            <span className="flex flex-col">
+              <span className="text-lg font-extrabold">{cta(draft)}</span>
+              {draft.status === "proofreading" && coverButton(draft)}
+            </span>
             {deleteButton(draft)}
           </div>
         </div>
@@ -372,6 +387,23 @@ function CustomListInner() {
       return <span className="text-amber-600">去校对 →</span>;
     }
     return <span className="text-slate-400">转写完成后可校对</span>;
+  }
+
+  /** 换封面（V0.4.4）：仅「未校对」显示；卡是 <a>，阻断冒泡防误跳 */
+  function coverButton(draft: DraftOverview) {
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setCovering(draft);
+        }}
+        className="text-left text-lg font-extrabold text-violet-600 active:text-violet-700"
+      >
+        换封面 →
+      </button>
+    );
   }
 
   /** 删除（transcribing/proofreading/published 都能删）；卡是 <a>，阻断冒泡防误跳 */

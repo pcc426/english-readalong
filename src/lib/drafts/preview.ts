@@ -5,7 +5,7 @@
 // 句子毫秒 → 0.1s 精度秒沿用 finalize 的换算（全站唯一口径）。
 import type { ContentDetail } from "@/lib/content/view";
 import { standardEnumSubtitleForModule } from "@/lib/textbook/enum-subtitle";
-import { mediaUrl } from "@/lib/media-url";
+import { mediaUrl, versionedMediaUrl } from "@/lib/media-url";
 import { msToSeconds } from "./finalize";
 import type { Draft, DraftSentence } from "./repo";
 import type { DraftModuleRef } from "./standard-drafts";
@@ -37,7 +37,10 @@ export function buildPreviewDetail(
     // 草稿视频引用与已发布内容一致（<accountId>/<file>），播放走鉴权媒体路由
     video: mediaUrl(draft.videoPath),
     // 封面沿用草稿上传链路抽的帧（票 01）；没抽到为 null，与草稿 API 同一 URL 口径
-    poster: draft.posterPath ? mediaUrl(draft.posterPath) : null,
+    // （V0.4.4 换封面原地覆盖，URL 用 updated_at 破缓存）
+    poster: draft.posterPath
+      ? versionedMediaUrl(draft.posterPath, draft.updatedAt)
+      : null,
     // 枚举副标题（票 02/03 生成器）：标准草稿按草稿的教材单元/模块引用拼串；
     // custom 草稿保持 sourceLabel 语义（subtitle=null，界面回退文案）
     subtitle:

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import SiteFooter from "@/components/shared/SiteFooter";
+import { IcpProvider } from "@/components/shared/icp-context";
+import { getIcpNumber } from "@/components/shared/icp-config";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,8 +21,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-screen bg-sky-50 text-slate-800 antialiased"
       >
-        {children}
-        <SiteFooter />
+        <IcpProvider value={getIcpNumber()}>{children}</IcpProvider>
       </body>
     </html>
   );

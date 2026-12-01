@@ -6,3 +6,11 @@
 export function mediaUrl(rel: string): string {
   return `/api/media/${rel}`;
 }
+
+/**
+ * 带版本号的媒体 URL（V0.4.4）：封面是原地覆盖的固定路径，
+ * 浏览器对同名图片可能吃缓存；用草稿 updated_at 作 ?v= 破缓存。
+ */
+export function versionedMediaUrl(rel: string, version: string): string {
+  return `${mediaUrl(rel)}?v=${encodeURIComponent(version)}`;
+}

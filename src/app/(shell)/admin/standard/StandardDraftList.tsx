@@ -12,6 +12,7 @@ import {
 } from "@/components/shared/draft-ui";
 import { readUploadHint, UPLOAD_WATCH_MS } from "@/components/shared/upload-handoff";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { CoverDialog } from "@/components/shared/CoverDialog";
 import {
   AccessGate,
   useAdminAccess,
@@ -44,6 +45,8 @@ export default function StandardDraftList() {
   >(null);
   // v0.3.6：标准内容当前是否对家庭账号开放（只用于状态提示）
   const [standardPublic, setStandardPublic] = useState<boolean | null>(null);
+  // 换封面弹框（V0.4.4）：仅「未校对」卡片有入口
+  const [covering, setCovering] = useState<StandardDraftOverview | null>(null);
 
   // V0.4.2：转写中卡片的自动刷新
   const loadedRef = useRef(false);
@@ -253,6 +256,7 @@ export default function StandardDraftList() {
                     draft={draft}
                     onUnpublish={requestUnpublish}
                     onDelete={requestDelete}
+                    onCover={setCovering}
                     unpublishingId={unpublishingId}
                     deletingId={deletingId}
                   />
@@ -262,6 +266,14 @@ export default function StandardDraftList() {
           </>
         )}
       </div>
+
+      <CoverDialog
+        open={covering !== null}
+        draftId={covering?.id ?? null}
+        title={covering?.title ?? ""}
+        onClose={() => setCovering(null)}
+        onReplaced={() => void loadDrafts()}
+      />
 
       <ConfirmDialog
         open={confirming !== null}
@@ -299,12 +311,14 @@ function DraftCard({
   draft,
   onUnpublish,
   onDelete,
+  onCover,
   unpublishingId,
   deletingId,
 }: {
   draft: StandardDraftOverview;
   onUnpublish: (d: StandardDraftOverview) => void;
   onDelete: (d: StandardDraftOverview) => void;
+  onCover: (d: StandardDraftOverview) => void;
   unpublishingId: string | null;
   deletingId: string | null;
 }) {
@@ -384,6 +398,14 @@ function DraftCard({
               >
                 去校对 →
               </a>
+              {/* V0.4.4：换封面与「去校对」同级（紫色区分），仅未校对状态 */}
+              <button
+                type="button"
+                onClick={() => onCover(draft)}
+                className="text-left text-violet-600"
+              >
+                换封面 →
+              </button>
               {gate.canPreview && (
                 /* V0.3 票 09 / ADR 0005：定稿发布只从预览页发起，此处只送人去预览 */
                 <button
