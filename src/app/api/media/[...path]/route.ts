@@ -9,6 +9,8 @@
 // 封面（票 01）：jpg 与视频同规则——本人目录放行；上传封面被公开标准包
 // poster 字段引用时全账号放行；随代码封面（content/media/posters/）
 // 与随代码视频同校验（被标准包 poster 字段引用才放行）。
+// 商城（票 03）：shop/<prizeId>/<file> 是奖品共享照片目录，任意已登录账号可读；
+// 逐段白名单 + normalize 后仍须以 shop/ 开头，防 ".." 穿越。
 import { createReadStream, statSync } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -28,6 +30,10 @@ import {
   shippedMediaAbsPath,
   shippedPosterAbsPath,
 } from "@/lib/content/shipped-media";
+import {
+  parseShopPhotoRelPath,
+  shopPhotoAbsPath,
+} from "@/lib/shop/photo";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +86,12 @@ export async function GET(
     }
     if (!allowStandard) return notFound();
     abs = isPoster ? shippedPosterAbsPath(name) : shippedMediaAbsPath(name);
+  } else if (segments?.[0] === "shop") {
+    // V0.5 票 03 唯一新增规则：商城奖品照片对任意已登录账号可读。
+    // 未登录已在函数开头 401；这里只做路径合法性（含 .. 穿越）校验。
+    const shopRel = parseShopPhotoRelPath(segments);
+    if (!shopRel) return notFound();
+    abs = shopPhotoAbsPath(shopRel);
   } else {
     const relPath = parseMediaRelPath(segments ?? []);
     if (!relPath) return notFound();

@@ -16,6 +16,7 @@ V0.4.3 上线时公安联网备案审核仍未通过，站点暂不对外公开�
 - **界面下线**：从管理页移除「创建家长账号」「重置密码」两张表单，站内不再有任何账号开通与密码重置的界面入口。
 - **后端保留**：`POST /api/admin/accounts`、`POST /api/admin/accounts/password-reset` 两个接口与 `scripts/reset-password.ts`、`scripts/create-admin.ts` 原样保留。它们仅管理员可调、或在本机运行，且是后续手机号方案的复用/替换基础。
 - **运维路径**：管理员账号密码、家长账号密码一律经服务端脚本修改（`scripts/reset-password.ts`），无界面入口。
+- **V0.5 注记（2026-12）**：管理页残留的灰色说明块也已移除，脚本运维口径（`scripts/create-admin.ts` 开通、`scripts/reset-password.ts` 重置）迁入 `docs/deploy.md`「账号运维」小节；本 ADR 状态与决策不变。
 
 ## 后果
 

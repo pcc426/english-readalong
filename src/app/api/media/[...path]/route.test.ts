@@ -293,6 +293,70 @@ describe("GET /api/media/shipped/* · 随代码封面（票 01）", () => {
   });
 });
 
+describe("GET /api/media/shop/* · 商城奖品照片（票 03）", () => {
+  /** 落一张奖品图：uploads/shop/<prizeId>/<name> */
+  function seedShopPhoto(prizeId = "prize-1", name = "a.jpg"): void {
+    const dir = path.join(process.env.UPLOADS_DIR!, "shop", prizeId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, name), Buffer.from([0xff, 0xd8, 0x03]));
+  }
+
+  it("未登录 401（shop 照片同样走鉴权）", async () => {
+    setupEnv();
+    seedShopPhoto();
+    const res = await get(["shop", "prize-1", "a.jpg"]);
+    expect(res.status).toBe(401);
+    expect((await res.json()).error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("任意登录账号可读：200、image/jpeg、字节完整", async () => {
+    setupEnv();
+    accountIdOf("parent@test.com");
+    seedShopPhoto();
+    const res = await get(["shop", "prize-1", "a.jpg"], "parent@test.com");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(
+      Buffer.from([0xff, 0xd8, 0x03])
+    );
+  });
+
+  it("登录账号 A 仍不能读账号 B 的私有目录（防回归）", async () => {
+    setupEnv();
+    const otherId = accountIdOf("other@test.com");
+    const dir = path.join(process.env.UPLOADS_DIR!, otherId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "clip.mp4"), Buffer.from([1, 2, 3]));
+    accountIdOf("parent@test.com");
+
+    const res = await get([otherId, "clip.mp4"], "parent@test.com");
+    expect(res.status).toBe(404);
+  });
+
+  it("shop 路径穿越/段数/字符非法一律 404", async () => {
+    setupEnv();
+    accountIdOf("parent@test.com");
+    seedShopPhoto();
+    for (const segments of [
+      ["shop", "..", "etc", "passwd"],
+      ["shop", "prize-1", ".."],
+      ["shop", ".", "a.jpg"],
+      ["shop"],
+      ["shop", "prize-1", "a b.jpg"],
+    ]) {
+      const res = await get(segments, "parent@test.com");
+      expect(res.status).toBe(404);
+    }
+  });
+
+  it("照片不存在 404", async () => {
+    setupEnv();
+    accountIdOf("parent@test.com");
+    const res = await get(["shop", "prize-1", "ghost.jpg"], "parent@test.com");
+    expect(res.status).toBe(404);
+  });
+});
+
 describe("GET /api/media/* · 标准内容视频（12 号票）", () => {
   /** 落一个已发布标准内容包（运行时标准目录），视频引用 adminId 目录下的 clip.mp4 */
   function seedStandardPack(adminId: string): void {

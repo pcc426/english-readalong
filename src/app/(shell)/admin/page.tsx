@@ -3,12 +3,8 @@
 // 管理页：标准内容制作入口 + 教材内容可见性开关。
 //
 // 账号管理界面已下线（V0.4.4，见 docs/adr/0006-hide-account-admin.md）：
-// 原先的「创建家长账号」「重置密码」两张表单已从页面移除。
-// 原因：公安联网备案审核未通过，站点暂不对外公开；账号开通的界面入口没有实际使用者，
-// 且后续大概率改为手机号注册方案，人工开通 + 邮箱密码的形态会被替换。
-// 后端接口 POST /api/admin/accounts 与 POST /api/admin/accounts/password-reset
-// 原样保留（仅管理员可调，是手机号方案复用/替换的基础），账号密码改由
-// scripts/reset-password.ts 在服务器上维护。
+// 原先的「创建家长账号」「重置密码」两张表单已从页面移除，后端接口原样保留。
+// 账号开通与密码重置的运维操作见 docs/deploy.md「账号运维」小节，界面无入口。
 //
 // V0.2.5（票 01）从 (shell) 外移入壳内，修复进入后侧边栏/TopNav 消失、只能浏览器返回的 bug；URL 仍为 /admin。
 // 加载时经 /api/auth/me 判定权限，未登录/非管理员只显示无权限提示，不渲染任何表单。
@@ -179,7 +175,7 @@ export default function AdminPage() {
         <div className="mx-auto max-w-5xl px-6 py-8">
           <h1 className="text-3xl font-bold tracking-tight">管理</h1>
 
-          {/* 主任务 hero：标准内容制作。后续新增管理功能在下方卡片区整宽向下堆叠 */}
+          {/* 主任务 hero：标准内容制作 + 星星商城管理入口（V0.5 票 07）。后续新增管理功能在下方卡片区整宽向下堆叠 */}
           <section className="mt-8 flex flex-col gap-6 rounded-3xl bg-emerald-50 p-8 ring-1 ring-emerald-100 md:flex-row md:items-center md:justify-between">
             <div className="max-w-xl">
               <h2 className="text-2xl font-bold tracking-tight text-emerald-900">
@@ -189,26 +185,29 @@ export default function AdminPage() {
                 用同一条上传→校对→定稿管线制作沪教版教材内容；定稿后按「教材内容可见性」开关决定是否对家庭账号开放。
               </p>
             </div>
-            <a
-              href="/admin/standard"
-              className="shrink-0 rounded-2xl bg-emerald-500 px-8 py-4 text-center text-xl font-bold text-white shadow-md active:bg-emerald-600"
-            >
-              进入标准内容制作 →
-            </a>
+            <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:flex-wrap md:justify-end">
+              <a
+                href="/admin/standard"
+                className="rounded-2xl bg-emerald-500 px-8 py-4 text-center text-xl font-bold text-white shadow-md active:bg-emerald-600"
+              >
+                进入标准内容制作 →
+              </a>
+              <a
+                href="/admin/shop"
+                className="rounded-2xl bg-emerald-500 px-8 py-4 text-center text-xl font-bold text-white shadow-md active:bg-emerald-600"
+              >
+                奖品管理 →
+              </a>
+              <a
+                href="/admin/shop/redemptions"
+                className="rounded-2xl bg-emerald-500 px-8 py-4 text-center text-xl font-bold text-white shadow-md active:bg-emerald-600"
+              >
+                兑换记录 →
+              </a>
+            </div>
           </section>
 
           <ContentVisibilityCard />
-
-          {/* 账号管理界面已下线（V0.4.4，ADR-0006）：账号开通/密码重置改由服务端脚本维护 */}
-          <section className="mt-6 rounded-3xl bg-slate-50 p-6 ring-1 ring-slate-200">
-            <p className="text-base text-slate-500">
-              家长账号开通与密码重置已暂时下线。账号密码请在服务器上用
-              <code className="mx-1 rounded bg-slate-200 px-1.5 py-0.5 text-sm">
-                scripts/reset-password.ts
-              </code>
-              脚本维护，需要开通新家长账号时同样走脚本。
-            </p>
-          </section>
         </div>
       )}
     </>

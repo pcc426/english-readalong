@@ -12,6 +12,8 @@ export function Modal({
   primaryLabel,
   onPrimary,
   primaryTone = "primary",
+  primaryDisabled = false,
+  wide = false,
   initialFocus = "primary",
   secondaryLabel,
   onSecondary,
@@ -25,6 +27,10 @@ export function Modal({
   onPrimary?: () => void;
   /** 主按钮配色（V0.4.2）：危险操作用 danger */
   primaryTone?: "primary" | "danger";
+  /** 主按钮禁用（V0.5）：表单提交中禁止重复点击 */
+  primaryDisabled?: boolean;
+  /** 宽弹框（V0.5）：奖品表单等字段较多的弹框 */
+  wide?: boolean;
   /** 打开时的初始焦点（V0.4.2）：危险操作默认落在「取消」上，避免误触确认 */
   initialFocus?: "primary" | "secondary";
   secondaryLabel?: string;
@@ -100,7 +106,9 @@ export function Modal({
     >
       <div
         ref={cardRef}
-        className="relative w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-2xl"
+        className={`relative w-full rounded-3xl bg-white p-8 text-center shadow-2xl ${
+          wide ? "max-w-2xl" : "max-w-md"
+        }`}
         onClick={(event) => event.stopPropagation()}
       >
         <button
@@ -122,7 +130,8 @@ export function Modal({
               ref={primaryRef}
               type="button"
               onClick={onPrimary}
-              className={`rounded-2xl px-5 py-3.5 text-lg font-bold text-white shadow-sm ${
+              disabled={primaryDisabled}
+              className={`rounded-2xl px-5 py-3.5 text-lg font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60 ${
                 primaryTone === "danger"
                   ? "bg-red-500 active:bg-red-600"
                   : "bg-emerald-500 active:bg-emerald-600"

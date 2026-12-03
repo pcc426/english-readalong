@@ -325,3 +325,309 @@ describe("openDb 的 star_ledger（V0.4）", () => {
     }
   });
 });
+
+describe("openDb 的商城三表（V0.5，票 01）", () => {
+  function tableNames(db: Db): string[] {
+    return (
+      db
+        .prepare(
+          `SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`
+        )
+        .all() as Array<{ name: string }>
+    ).map((r) => r.name);
+  }
+
+  /** 显式索引（TEXT PRIMARY KEY 自带的 sqlite_autoindex 不算），排序后便于断言 */
+  function explicitIndexNames(db: Db, table: string): string[] {
+    return (
+      db.prepare(`PRAGMA index_list(${table})`).all() as Array<{ name: string }>
+    )
+      .map((r) => r.name)
+      .filter((name) => !name.startsWith("sqlite_autoindex"))
+      .sort();
+  }
+
+  function indexColumns(db: Db, indexName: string): string[] {
+    return (
+      db.prepare(`PRAGMA index_info(${indexName})`).all() as Array<{
+        name: string;
+      }>
+    ).map((r) => r.name);
+  }
+
+  /** V0.4 旧库：没有任何商城表，带 accounts/star_ledger 既有数据与 kind CHECK */
+  function createV04LegacyDb(dbPath: string): void {
+    const db = new Database(dbPath);
+    db.exec(`
+      CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        is_admin INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE star_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        kind TEXT NOT NULL CHECK (kind IN ('baseline', 'run')),
+        unit_id TEXT NOT NULL,
+        run_id TEXT,
+        stars INTEGER NOT NULL,
+        base_stars INTEGER NOT NULL,
+        doubled INTEGER NOT NULL DEFAULT 0,
+        occurred_on TEXT NOT NULL,
+        week_start TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+    db.prepare(
+      `INSERT INTO accounts (id, email, password_hash) VALUES ('acc-1', 'legacy@test.com', 'x')`
+    ).run();
+    db.prepare(
+      `INSERT INTO star_ledger
+         (account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start)
+       VALUES ('acc-1', 'baseline', 'u1', NULL, 5, 5, 0, '2026-11-01', NULL)`
+    ).run();
+    db.close();
+  }
+
+  it("新库建出三表四索引，列结构、索引列与默认值正确", () => {
+    const p = path.join(makeDbDir("ra-shop-fresh-"), "readalong.db");
+    const db = openDb(p);
+    try {
+      const tables = tableNames(db);
+      expect(tables).toContain("prizes");
+      expect(tables).toContain("prize_photos");
+      expect(tables).toContain("star_redemptions");
+
+      expect(columnNames(db, "prizes")).toEqual([
+        "id",
+        "name",
+        "star_cost",
+        "stock",
+        "enabled",
+        "created_at",
+        "updated_at",
+      ]);
+      expect(columnNames(db, "prize_photos")).toEqual([
+        "id",
+        "prize_id",
+        "path",
+        "sort",
+        "created_at",
+      ]);
+      expect(columnNames(db, "star_redemptions")).toEqual([
+        "id",
+        "account_id",
+        "prize_id",
+        "prize_name",
+        "stars",
+        "created_at",
+      ]);
+
+      // 四索引：prize_photos 1 个 + star_redemptions 3 个；prizes 无显式索引
+      expect(explicitIndexNames(db, "prizes")).toEqual([]);
+      expect(explicitIndexNames(db, "prize_photos")).toEqual([
+        "idx_prize_photos_prize",
+      ]);
+      expect(explicitIndexNames(db, "star_redemptions")).toEqual([
+        "idx_star_redemptions_account",
+        "idx_star_redemptions_created",
+        "idx_star_redemptions_prize",
+      ]);
+      expect(indexColumns(db, "idx_prize_photos_prize")).toEqual([
+        "prize_id",
+        "sort",
+      ]);
+      expect(indexColumns(db, "idx_star_redemptions_account")).toEqual([
+        "account_id",
+        "created_at",
+      ]);
+      expect(indexColumns(db, "idx_star_redemptions_created")).toEqual([
+        "created_at",
+      ]);
+      expect(indexColumns(db, "idx_star_redemptions_prize")).toEqual([
+        "prize_id",
+      ]);
+
+      // 默认值：enabled=1、sort=0、时间列自动填充
+      db.prepare(
+        `INSERT INTO prizes (id, name, star_cost, stock)
+         VALUES ('prize-1', '橡皮', 10, 5)`
+      ).run();
+      const prize = db
+        .prepare(
+          "SELECT enabled, created_at, updated_at FROM prizes WHERE id = 'prize-1'"
+        )
+        .get() as {
+        enabled: number;
+        created_at: string;
+        updated_at: string;
+      };
+      expect(prize.enabled).toBe(1);
+      expect(prize.created_at).toMatch(
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
+      );
+      expect(prize.updated_at).toMatch(
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
+      );
+
+      db.prepare(
+        `INSERT INTO prize_photos (id, prize_id, path)
+         VALUES ('photo-1', 'prize-1', 'shop/prize-1/a.jpg')`
+      ).run();
+      const photo = db
+        .prepare("SELECT sort, created_at FROM prize_photos WHERE id = 'photo-1'")
+        .get() as { sort: number; created_at: string };
+      expect(photo.sort).toBe(0);
+      expect(photo.created_at).toMatch(
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("旧库升级不报错：商城表补齐，既有数据与 star_ledger 的 kind CHECK 原样保留", () => {
+    const p = path.join(makeDbDir("ra-shop-legacy-"), "readalong.db");
+    createV04LegacyDb(p);
+
+    const db = openDb(p);
+    try {
+      // 既有流水原样保留
+      const ledger = db
+        .prepare(
+          "SELECT account_id, kind, unit_id, stars FROM star_ledger WHERE account_id = 'acc-1'"
+        )
+        .get();
+      expect(ledger).toEqual({
+        account_id: "acc-1",
+        kind: "baseline",
+        unit_id: "u1",
+        stars: 5,
+      });
+
+      // kind CHECK 未被触碰：兑换 kind 仍然进不了账本
+      expect(() =>
+        db
+          .prepare(
+            `INSERT INTO star_ledger
+               (account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start)
+             VALUES ('acc-1', 'redeem', 'u1', NULL, -10, -10, 0, '2026-12-01', NULL)`
+          )
+          .run()
+      ).toThrow(/CHECK/);
+
+      // 商城三表与四索引在旧库上补齐
+      expect(tableNames(db)).toContain("star_redemptions");
+      expect(explicitIndexNames(db, "star_redemptions")).toHaveLength(3);
+      expect(explicitIndexNames(db, "prize_photos")).toHaveLength(1);
+
+      // 升级后可正常写商城数据
+      db.prepare(
+        `INSERT INTO prizes (id, name, star_cost, stock)
+         VALUES ('prize-1', '贴纸', 8, 2)`
+      ).run();
+      const prize = db
+        .prepare("SELECT name, stock FROM prizes WHERE id = 'prize-1'")
+        .get() as { name: string; stock: number };
+      expect(prize).toEqual({ name: "贴纸", stock: 2 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("三个 CHECK 约束拒绝非法值：star_cost<=0、stock<0、stars<=0", () => {
+    const p = path.join(makeDbDir("ra-shop-check-"), "readalong.db");
+    const db = openDb(p);
+    try {
+      db.prepare(
+        `INSERT INTO accounts (id, email, password_hash)
+         VALUES ('acc-1', 'check@test.com', 'x')`
+      ).run();
+
+      const insertPrize = db.prepare(
+        `INSERT INTO prizes (id, name, star_cost, stock) VALUES (?, ?, ?, ?)`
+      );
+      expect(() => insertPrize.run("p0", "零星", 0, 1)).toThrow(/CHECK/);
+      expect(() => insertPrize.run("p-", "负星", -5, 1)).toThrow(/CHECK/);
+      expect(() => insertPrize.run("ps", "负库存", 10, -1)).toThrow(/CHECK/);
+      // 合法行可写，证明拦截来自 CHECK 而非语句本身
+      insertPrize.run("p1", "橡皮", 10, 5);
+
+      const insertRedemption = db.prepare(
+        `INSERT INTO star_redemptions (id, account_id, prize_id, prize_name, stars)
+         VALUES (?, 'acc-1', 'p1', '橡皮', ?)`
+      );
+      expect(() => insertRedemption.run("r0", 0)).toThrow(/CHECK/);
+      expect(() => insertRedemption.run("r-", -3)).toThrow(/CHECK/);
+      // 合法兑换行可写
+      insertRedemption.run("r1", 10);
+      const row = db
+        .prepare("SELECT stars, prize_name FROM star_redemptions WHERE id = 'r1'")
+        .get();
+      expect(row).toEqual({ stars: 10, prize_name: "橡皮" });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("star_redemptions.prize_id 无外键：开启 foreign_keys 后悬空 prize_id 仍可写，account_id 仍受约束", () => {
+    const p = path.join(makeDbDir("ra-shop-nofk-"), "readalong.db");
+    const db = openDb(p);
+    try {
+      // 显式打开外键，证明「prize_id 可悬空」是 schema 设计而非默认不强制
+      db.pragma("foreign_keys = ON");
+      expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
+
+      db.prepare(
+        `INSERT INTO accounts (id, email, password_hash)
+         VALUES ('acc-1', 'nofk@test.com', 'x')`
+      ).run();
+
+      // prizes 中不存在的 prize_id：设计上必须写入成功（记录自足，靠快照字段）
+      db.prepare(
+        `INSERT INTO star_redemptions (id, account_id, prize_id, prize_name, stars)
+         VALUES ('r-ghost', 'acc-1', 'ghost-prize', '已下架奖品', 12)`
+      ).run();
+      const ghost = db
+        .prepare(
+          "SELECT prize_id, prize_name FROM star_redemptions WHERE id = 'r-ghost'"
+        )
+        .get();
+      expect(ghost).toEqual({ prize_id: "ghost-prize", prize_name: "已下架奖品" });
+
+      // account_id 的 REFERENCES 仍然有效：坏账号被外键拦截
+      expect(() =>
+        db
+          .prepare(
+            `INSERT INTO star_redemptions (id, account_id, prize_id, prize_name, stars)
+             VALUES ('r-bad', 'nobody', 'p1', '橡皮', 10)`
+          )
+          .run()
+      ).toThrow(/FOREIGN KEY/);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("重复 openDb 幂等：三表四索引不重复创建、不报错", () => {
+    const p = path.join(makeDbDir("ra-shop-idem-"), "readalong.db");
+    const first = openDb(p);
+    first.close();
+    const second = openDb(p);
+    try {
+      expect(tableNames(second)).toEqual(
+        expect.arrayContaining(["prizes", "prize_photos", "star_redemptions"])
+      );
+      expect(explicitIndexNames(second, "prizes")).toEqual([]);
+      expect(explicitIndexNames(second, "prize_photos")).toEqual([
+        "idx_prize_photos_prize",
+      ]);
+      expect(explicitIndexNames(second, "star_redemptions")).toHaveLength(3);
+    } finally {
+      second.close();
+    }
+  });
+});

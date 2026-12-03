@@ -3,6 +3,7 @@
 // 左侧边栏（票 03）：我的成长 / 教材内容 / 自定义内容 三个主入口，管理员额外可见「管理」。
 // /admin 页面本身由票 02 提供，这里只放链接。
 // v0.3.6：standardContentVisible 为假时不渲染「教材内容」（关闭态只有管理员可见）。
+// V0.5：在「自定义内容」之后新增「星星商城」，所有登录账号可见（不按角色过滤）。
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -16,6 +17,7 @@ interface NavItem {
 const GROWTH_ITEM: NavItem = { href: "/", label: "我的成长", exact: true };
 const STANDARD_ITEM: NavItem = { href: "/units", label: "教材内容", exact: false };
 const CUSTOM_ITEM: NavItem = { href: "/custom", label: "自定义内容", exact: false };
+const SHOP_ITEM: NavItem = { href: "/shop", label: "星星商城", exact: false };
 const ADMIN_ITEM: NavItem = { href: "/admin", label: "管理", exact: false };
 
 export default function Sidebar({
@@ -30,6 +32,7 @@ export default function Sidebar({
     GROWTH_ITEM,
     ...(showStandard ? [STANDARD_ITEM] : []),
     CUSTOM_ITEM,
+    SHOP_ITEM,
     ...(isAdmin ? [ADMIN_ITEM] : []),
   ];
 

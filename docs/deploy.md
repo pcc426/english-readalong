@@ -241,6 +241,33 @@ ssh <user@host> "cd /opt/english-readalong && npm run backfill:stars"
   owner 为 NULL 的旧记录并入管理员（实际值取决于每句最高星合并结果）。
 - 重复执行不会重复插入；回填失败不阻塞部署，修好后手动重跑即可。
 
+### 账号运维（账号开通与密码重置）
+
+V0.4.4 起管理页移除了「创建家长账号」「重置密码」表单（ADR-0006），V0.5 起页面上的灰色说明块也一并删除——**站内没有任何账号开通/密码重置入口**，统一在服务器上跑脚本。后端 `POST /api/admin/accounts`、`POST /api/admin/accounts/password-reset` 两个接口原样保留（仅管理员可调）。
+
+两个脚本都在服务器仓库目录（`/opt/english-readalong`）下执行，用 `--env-file=.env` 加载环境；库路径取 `.env` 里的 `DB_PATH`，缺省为 `data/readalong.db`（见第五节），操作的就是线上库，跑完无需重启进程。
+
+**开通管理员账号**（公网无自助注册入口，ADR-0003）：
+
+```bash
+npx tsx --env-file=.env scripts/create-admin.ts <邮箱> <密码>
+```
+
+- 缺任一参数时进入交互输入（邮箱、密码逐项提示，密码明文回显）。
+- 校验：邮箱格式必须合法，密码至少 8 位；不满足直接报错退出（exit 1）。
+- 邮箱重复时报 `创建失败` 并 exit 1，不会改到既有账号。
+
+**重置任意账号（管理员或家长）密码**：
+
+```bash
+npx tsx --env-file=.env scripts/reset-password.ts <邮箱> <新密码>
+```
+
+- 两个参数都必须给出，**没有交互模式**；忘记邮箱可先查 `accounts` 表。
+- 邮箱不存在、邮箱格式不对、新密码不足 8 位均报错退出。
+- 新密码会明文出现在终端回显与 shell 历史里，用完建议 `history -c` 清理。
+- 若账号此前因连续输错被临时锁定（15 分钟，锁定计数在内存里），`pm2 restart english-readalong` 可立即清除锁定。
+
 常用命令：
 
 ```bash

@@ -118,6 +118,50 @@ export function openDb(dbPath: string): Database.Database {
         CHECK (proofread IN ('auto', 'edited', 'confirmed')),
       PRIMARY KEY (draft_id, seq)
     );
+
+    -- V0.5 星星兑换商城（spec 第四节）：奖品全站共享目录
+    CREATE TABLE IF NOT EXISTS prizes (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      star_cost INTEGER NOT NULL CHECK (star_cost > 0),
+      stock INTEGER NOT NULL CHECK (stock >= 0),
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      -- 刷新由应用层 UPDATE 显式写 datetime('now')，项目无触发器先例
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- 奖品照片：1–3 张，sort 最小者为首图；path 相对 uploads 根：shop/<prizeId>/<uuid>.jpg
+    CREATE TABLE IF NOT EXISTS prize_photos (
+      id TEXT PRIMARY KEY,
+      prize_id TEXT NOT NULL REFERENCES prizes(id),
+      path TEXT NOT NULL,
+      sort INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_prize_photos_prize
+      ON prize_photos (prize_id, sort);
+
+    -- 兑换流水：独立成表，不写 star_ledger（保住账本只增口径与 kind CHECK）。
+    -- prize_id 故意不加外键：奖品行未来若被清理，兑换记录仍须自足保留，快照字段兜底。
+    CREATE TABLE IF NOT EXISTS star_redemptions (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts(id),
+      prize_id TEXT NOT NULL,
+      -- 兑换时快照：奖品后续改名/调价不影响历史记录
+      prize_name TEXT NOT NULL,
+      stars INTEGER NOT NULL CHECK (stars > 0),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    -- 家庭端按账号查本人兑换记录（新到旧分页）
+    CREATE INDEX IF NOT EXISTS idx_star_redemptions_account
+      ON star_redemptions (account_id, created_at);
+    -- 管理端全量兑换记录按时间倒序分页
+    CREATE INDEX IF NOT EXISTS idx_star_redemptions_created
+      ON star_redemptions (created_at);
+    -- 管理端奖品列表 redeemCount 与删除前 has_redemptions 检查（02 号票）
+    CREATE INDEX IF NOT EXISTS idx_star_redemptions_prize
+      ON star_redemptions (prize_id);
   `);
   // 既有库补列（12 号票）：CREATE TABLE IF NOT EXISTS 对旧库不生效，缺列时 ALTER 补上。
   // SQLite 的 ALTER TABLE 无 IF NOT EXISTS，按 table_info 逐列判断；新库建表已含列则空操作。
