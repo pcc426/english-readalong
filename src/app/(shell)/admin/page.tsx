@@ -1,135 +1,93 @@
 "use client";
 
-// 管理页：标准内容制作入口 + 教材内容可见性开关。
+// 管理页：两列看板（V0.5.1，原型 .scratch/v05.1/prototype-admin-layout.html 方案 A）。
+// 一级入口：教材内容制作 → /admin/standard；奖品管理 → /admin/shop（兑换记录在其 tab 内）。
+// 后续新增一级入口继续在下方两列排布。
 //
-// 账号管理界面已下线（V0.4.4，见 docs/adr/0006-hide-account-admin.md）：
-// 原先的「创建家长账号」「重置密码」两张表单已从页面移除，后端接口原样保留。
-// 账号开通与密码重置的运维操作见 docs/deploy.md「账号运维」小节，界面无入口。
+// 教材内容可见性（v0.3.6 / V0.5.1 整改）：本页只读展示当前状态，**不提供开关**。
+// 打开标准内容对家庭账号可见是强监管功能，切换必须由运维在服务器执行
+// scripts/set-content-visibility.ts（见 docs/deploy.md「教材内容可见性」），
+// 页面不渲染任何可切换控件，PUT /api/admin/content-visibility 已移除。
 //
-// V0.2.5（票 01）从 (shell) 外移入壳内，修复进入后侧边栏/TopNav 消失、只能浏览器返回的 bug；URL 仍为 /admin。
-// 加载时经 /api/auth/me 判定权限，未登录/非管理员只显示无权限提示，不渲染任何表单。
-// UI 不做自动化测试，走手工验收清单（spec · Testing Decisions）。
+// 账号管理界面已下线（V0.4.4，ADR-0006）；账号开通与密码重置见 docs/deploy.md「账号运维」。
+// V0.2.5（票 01）从 (shell) 外移入壳内；URL 仍为 /admin。加载时经 /api/auth/me 判定权限。
+// UI 不做自动化测试，走手工验收清单。
 import { useEffect, useState } from "react";
 
 type AccessState = "loading" | "allowed" | "denied";
 
-/** 教材内容可见性开关（v0.3.6）：默认关闭 = 仅管理员可见；打开 = 所有账号可见 */
-function ContentVisibilityCard() {
+interface KanbanItem {
+  href: string;
+  icon: string;
+  iconBg: string;
+  title: string;
+  description: string;
+  /** 箭头颜色 */
+  tone: "emerald" | "violet";
+}
+
+const KANBAN_ITEMS: KanbanItem[] = [
+  {
+    href: "/admin/standard",
+    icon: "📚",
+    iconBg: "bg-emerald-50",
+    title: "教材内容制作",
+    description: "上传 → 校对 → 定稿，制作沪教版教材内容。",
+    tone: "emerald",
+  },
+  {
+    href: "/admin/shop",
+    icon: "🎁",
+    iconBg: "bg-violet-50",
+    title: "奖品管理",
+    description: "配置星星商城的奖品、库存与兑换记录。",
+    tone: "violet",
+  },
+];
+
+/** 只读状态行：教材内容可见性。开关不在界面，切换须走服务器脚本。 */
+function VisibilityStatus() {
   const [isPublic, setIsPublic] = useState<boolean | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/admin/content-visibility");
-        if (cancelled) return;
-        if (!res.ok) {
-          setLoading(false);
-          setError("读取可见性设置失败，请刷新重试");
-          return;
-        }
-        const body = (await res.json()) as { standardContentPublic?: boolean };
-        if (!cancelled) {
-          setIsPublic(body.standardContentPublic === true);
-          setLoading(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setLoading(false);
-          setError("网络开小差了，请刷新重试");
-        }
-      }
-    })();
+    fetch("/api/admin/content-visibility")
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { standardContentPublic?: boolean } | null;
+      })
+      .then((body) => {
+        if (!cancelled && body) setIsPublic(body.standardContentPublic === true);
+      })
+      .catch(() => {
+        // 读取失败保持未知，不阻断页面
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  async function toggle() {
-    if (saving || isPublic === null) return;
-    const next = !isPublic;
-    setSaving(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch("/api/admin/content-visibility", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ standardContentPublic: next }),
-      });
-      const body = (await res.json().catch(() => null)) as {
-        standardContentPublic?: boolean;
-        error?: { message?: string };
-      } | null;
-      if (!res.ok) {
-        setSaving(false);
-        setError(body?.error?.message ?? "保存失败，请重试");
-        return;
-      }
-      const actual = body?.standardContentPublic ?? next;
-      setIsPublic(actual);
-      setSaving(false);
-      setNotice(
-        actual ? "已对家庭账号开放教材内容" : "已收紧为仅管理员可见"
-      );
-    } catch {
-      setSaving(false);
-      setError("网络开小差了，请重试");
-    }
-  }
-
-  const on = isPublic === true;
-
   return (
-    <section className="mt-6 rounded-3xl bg-white p-7 shadow-md ring-1 ring-slate-100">
-      <div className="flex items-start justify-between gap-6">
-        <div className="max-w-xl">
-          <h2 className="text-2xl font-bold tracking-tight">教材内容可见性</h2>
-          <p className="mt-2 text-base text-slate-500">
-            关闭时，家庭账号看不到「教材内容」入口，也无法播放标准教材视频；管理员不受影响。
-          </p>
-          <p
-            className={`mt-3 text-lg font-bold ${
-              loading ? "text-slate-400" : on ? "text-emerald-600" : "text-amber-600"
-            }`}
-            role="status"
-          >
-            {loading ? "读取中…" : on ? "对家庭账号开放" : "仅管理员可见"}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label="教材内容对家庭账号开放"
-          disabled={loading || saving || isPublic === null}
-          onClick={toggle}
-          className={`relative mt-1 h-9 w-16 shrink-0 rounded-full transition ${
-            on ? "bg-emerald-500" : "bg-slate-300"
-          } disabled:opacity-50`}
-        >
-          <span
-            className={`absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all ${
-              on ? "left-8" : "left-1"
-            }`}
-          />
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="mt-3 text-base text-red-600">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mt-3 text-base text-emerald-600">
-          {notice}
-        </p>
-      )}
-    </section>
+    <div
+      className="mt-6 flex items-center gap-3 rounded-[18px] bg-slate-100 px-5 py-3.5 text-sm text-slate-500"
+      role="status"
+    >
+      <span className="text-base" aria-hidden>
+        🔒
+      </span>
+      <span>
+        教材内容可见性：
+        <b className="text-slate-600">
+          {isPublic === null
+            ? "读取中…"
+            : isPublic
+              ? "对家庭账号开放"
+              : "仅管理员可见"}
+        </b>
+        {isPublic !== null && isPublic && "（如需收紧请执行服务器脚本）"}
+        {isPublic !== null && !isPublic && " · 调整需在服务器执行脚本"}
+      </span>
+    </div>
   );
 }
 
@@ -175,39 +133,40 @@ export default function AdminPage() {
         <div className="mx-auto max-w-5xl px-6 py-8">
           <h1 className="text-3xl font-bold tracking-tight">管理</h1>
 
-          {/* 主任务 hero：标准内容制作 + 星星商城管理入口（V0.5 票 07）。后续新增管理功能在下方卡片区整宽向下堆叠 */}
-          <section className="mt-8 flex flex-col gap-6 rounded-3xl bg-emerald-50 p-8 ring-1 ring-emerald-100 md:flex-row md:items-center md:justify-between">
-            <div className="max-w-xl">
-              <h2 className="text-2xl font-bold tracking-tight text-emerald-900">
-                标准内容制作
-              </h2>
-              <p className="mt-2 text-lg text-emerald-800/80">
-                用同一条上传→校对→定稿管线制作沪教版教材内容；定稿后按「教材内容可见性」开关决定是否对家庭账号开放。
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:flex-wrap md:justify-end">
+          {/* 一级入口看板：两列网格，后续新入口继续向下排 */}
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+            {KANBAN_ITEMS.map((item) => (
               <a
-                href="/admin/standard"
-                className="rounded-2xl bg-emerald-500 px-8 py-4 text-center text-xl font-bold text-white shadow-md active:bg-emerald-600"
+                key={item.href}
+                href={item.href}
+                className="flex flex-col gap-3.5 rounded-[28px] border border-slate-100 bg-white px-7 py-7 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:bg-slate-50"
               >
-                进入标准内容制作 →
+                <span
+                  className={`flex h-16 w-16 items-center justify-center rounded-[20px] text-3xl ${item.iconBg}`}
+                  aria-hidden
+                >
+                  {item.icon}
+                </span>
+                <span className="text-[22px] font-bold tracking-tight">
+                  {item.title}
+                </span>
+                <span className="flex-1 text-[15px] leading-relaxed text-slate-500">
+                  {item.description}
+                </span>
+                <span
+                  className={`text-[15px] font-bold ${
+                    item.tone === "emerald"
+                      ? "text-emerald-600"
+                      : "text-violet-600"
+                  }`}
+                >
+                  进入 →
+                </span>
               </a>
-              <a
-                href="/admin/shop"
-                className="rounded-2xl bg-emerald-500 px-8 py-4 text-center text-xl font-bold text-white shadow-md active:bg-emerald-600"
-              >
-                奖品管理 →
-              </a>
-              <a
-                href="/admin/shop/redemptions"
-                className="rounded-2xl bg-emerald-500 px-8 py-4 text-center text-xl font-bold text-white shadow-md active:bg-emerald-600"
-              >
-                兑换记录 →
-              </a>
-            </div>
-          </section>
+            ))}
+          </div>
 
-          <ContentVisibilityCard />
+          <VisibilityStatus />
         </div>
       )}
     </>

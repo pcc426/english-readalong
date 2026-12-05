@@ -268,6 +268,20 @@ npx tsx --env-file=.env scripts/reset-password.ts <邮箱> <新密码>
 - 新密码会明文出现在终端回显与 shell 历史里，用完建议 `history -c` 清理。
 - 若账号此前因连续输错被临时锁定（15 分钟，锁定计数在内存里），`pm2 restart english-readalong` 可立即清除锁定。
 
+### 教材内容可见性（服务器脚本切换）
+
+V0.5.1 起管理页不再提供「教材内容可见性」开关，仅只读展示当前状态。**标准内容对家庭账号开放是强监管功能**（打开后需匹配相应监管要求，见 ADR-0007），普通切换必须在服务器执行脚本：
+
+```bash
+npx tsx --env-file=.env scripts/set-content-visibility.ts admin-only   # 收紧（默认状态，直接生效）
+npx tsx --env-file=.env scripts/set-content-visibility.ts public       # 开放（需确认）
+```
+
+- `public` 不加 `--yes` 时进入交互确认：必须键入 `public` 才会生效，防止误操作；脚本自动化时用 `public --yes`。
+- 切换立即写入 `app_settings`，无需重启进程；管理页刷新后状态行同步更新。
+- 界面与 `PUT /api/admin/content-visibility` 均已移除写入口，脚本是唯一路径。
+- 执行前请确认：监管所需功能已就绪，且已与家人沟通影响范围。
+
 常用命令：
 
 ```bash
