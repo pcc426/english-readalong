@@ -1,6 +1,7 @@
 import type { Db } from "../db";
 import { beijingDateOf, beijingWeekStart } from "./beijing-date";
 import { WEEKLY_RUN_LIMIT } from "./limits";
+import { createStreakRewardIfEligible } from "./streak-reward";
 
 export interface RunStats {
   covered: number;
@@ -120,6 +121,16 @@ export function awardRunIfComplete(
     };
   }
 
+  // 连击奖励只认「当天第一轮完整练习」：先看今天是否已有 run 入账，
+  // 同日后续轮次、补读都不会再把连续天数推进一次。
+  const hadRunOnDay =
+    db
+      .prepare(
+        `SELECT 1 AS ok FROM star_ledger
+         WHERE account_id = ? AND kind = 'run' AND occurred_on = ? LIMIT 1`
+      )
+      .get(input.accountId, occurredOn) !== undefined;
+
   db.prepare(
     `INSERT INTO star_ledger
        (account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start)
@@ -134,6 +145,13 @@ export function awardRunIfComplete(
     occurredOn,
     beijingWeekStart(occurredOn)
   );
+
+  if (!hadRunOnDay) {
+    createStreakRewardIfEligible(db, {
+      accountId: input.accountId,
+      achievedOn: occurredOn,
+    });
+  }
 
   return {
     complete: true,

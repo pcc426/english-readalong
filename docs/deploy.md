@@ -111,6 +111,7 @@ ufw enable && ufw status
 | `LFASR_MODE` | 可选 | `llm`（默认，录音文件转写大模型，只收音频、自动抽轨）或 `standard`（标准版，可直接传视频）。两个版本是不同接口、不同密钥归属，按你开通的那个填 |
 | `LFASR_EXTRACT_AUDIO` | 可选 | `=1` 时先用 ffmpeg 抽 16kHz 单声道音轨再提交；LFASR 拒收视频文件时打开（`scripts/smoke-lfasr.ts` 可先实测） |
 | `LFASR_PAUSE_MS` | 可选 | 无句末标点时按停顿切句的阈值（毫秒），默认 `700`。调小切得更碎、调大合得更多；改完 pm2 restart 生效 |
+| `STREAK_REWARD_PERCENT` | 可选 | 连续打卡连击奖励比例（百分比，默认 `30`，可填 0–100 小数）。连续打卡达到 5 的倍数时按最近 5 天打卡星的该比例发奖；改完 `pm2 reload english-readalong` 生效 |
 | `DB_PATH` | 可选 | SQLite 库路径，默认 `data/readalong.db` |
 | `CONTENT_DIR` | 可选 | 随代码标准内容包目录，默认 `content/units`；本仓库已无随代码内容，目录缺失视为空 |
 | `CONTENT_DATA_DIR` | 可选 | 运行时内容目录（自定义包与运行时标准包），默认 `data/content` |

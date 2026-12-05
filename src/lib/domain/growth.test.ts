@@ -17,7 +17,7 @@ function ledger(
   db: ReturnType<typeof setupDb>,
   input: {
     accountId?: string;
-    kind?: "baseline" | "run";
+    kind?: "baseline" | "run" | "reward";
     unitId?: string;
     runId?: string | null;
     stars: number;
@@ -35,7 +35,7 @@ function ledger(
     input.kind ?? "run",
     input.unitId ?? "u1",
     input.runId ??
-      (input.kind === "baseline"
+      (input.kind === "baseline" || input.kind === "reward"
         ? null
         : `run-${input.occurredOn}-${input.stars}`),
     input.stars,
@@ -43,6 +43,31 @@ function ledger(
     input.occurredOn,
     input.weekStart ?? null,
     input.createdAt ?? "2026-11-05 01:00:00"
+  );
+}
+
+function streakReward(
+  db: ReturnType<typeof setupDb>,
+  input: {
+    accountId?: string;
+    achievedOn: string;
+    streakDays?: number;
+    baseStars?: number;
+    stars?: number;
+    status?: "pending" | "claimed" | "settled";
+  }
+): void {
+  db.prepare(
+    `INSERT INTO streak_rewards
+       (account_id, achieved_on, streak_days, base_stars, stars, status)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(
+    input.accountId ?? "acct-a",
+    input.achievedOn,
+    input.streakDays ?? 5,
+    input.baseStars ?? 50,
+    input.stars ?? 15,
+    input.status ?? "pending"
   );
 }
 
@@ -98,12 +123,14 @@ describe("growthSnapshot", () => {
       stars: 30,
       checkedIn: true,
       partial: false,
+      rewarded: false,
     });
     expect(snapshot.days.find((d) => d.date === "2026-11-03")).toEqual({
       date: "2026-11-03",
       stars: 0,
       checkedIn: false,
       partial: true,
+      rewarded: false,
     });
     expect(snapshot.balances).toEqual([
       { date: "2026-11-01", balance: 95 },
@@ -275,5 +302,87 @@ describe("growthSnapshot", () => {
     expect(snapshot.totalStars).toBe(10);
     expect(snapshot.days.find((d) => d.date === "2026-11-04")?.stars).toBe(10);
     expect(snapshot.days.find((d) => d.date === "2026-11-03")?.partial).toBe(false);
+  });
+
+  it("连击奖励：计入本月获得与余额，但不点亮打卡、不影响连续天数", () => {
+    const db = setupGrowthDb();
+    ledger(db, {
+      kind: "baseline",
+      stars: 10,
+      occurredOn: "2026-11-01",
+      createdAt: "2026-11-01 01:00:00",
+    });
+    for (const date of [
+      "2026-11-02",
+      "2026-11-03",
+      "2026-11-04",
+      "2026-11-05",
+      "2026-11-06",
+    ]) {
+      ledger(db, {
+        stars: 10,
+        occurredOn: date,
+        weekStart: "2026-11-02",
+        createdAt: `${date} 01:00:00`,
+      });
+    }
+    // 11-06 达成第 5 天，11-07 领取：奖励账本按领取日入账
+    streakReward(db, { achievedOn: "2026-11-06", status: "claimed" });
+    ledger(db, {
+      kind: "reward",
+      unitId: "streak-reward",
+      stars: 15,
+      occurredOn: "2026-11-07",
+      createdAt: "2026-11-07 01:00:00",
+    });
+    // 11-07 再达成一条待领取的奖励；11-04 的 0 星里程碑已结算不标记
+    streakReward(db, {
+      achievedOn: "2026-11-07",
+      status: "pending",
+      streakDays: 10,
+      baseStars: 30,
+      stars: 9,
+    });
+    streakReward(db, {
+      achievedOn: "2026-11-04",
+      status: "settled",
+      baseStars: 0,
+      stars: 0,
+    });
+
+    const snapshot = growthSnapshot(
+      db,
+      "acct-a",
+      "2026-11",
+      new Date("2026-11-07T12:00:00Z")
+    );
+    expect(snapshot.totalStars).toBe(75); // baseline 10 + run 50 + reward 15
+    expect(snapshot.monthStars).toBe(65); // 本月 run 50 + 已领取奖励 15；待领不算
+    expect(snapshot.streakDays).toBe(5); // 今天 11-07 无 run，昨天 11-06 有
+    expect(snapshot.pendingRewards).toEqual([
+      {
+        id: expect.any(Number),
+        achievedOn: "2026-11-07",
+        streakDays: 10,
+        baseStars: 30,
+        stars: 9,
+        percent: 30,
+      },
+    ]);
+    expect(snapshot.days.find((d) => d.date === "2026-11-06")).toMatchObject({
+      stars: 10,
+      checkedIn: true,
+      rewarded: true,
+    });
+    expect(snapshot.days.find((d) => d.date === "2026-11-07")).toMatchObject({
+      stars: 0,
+      checkedIn: false,
+      rewarded: true,
+    });
+    expect(snapshot.days.find((d) => d.date === "2026-11-04")?.rewarded).toBe(false);
+    expect(snapshot.balances[snapshot.balances.length - 1]).toEqual({
+      date: "2026-11-07",
+      balance: 75,
+    });
   });
 });

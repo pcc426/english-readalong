@@ -4,6 +4,17 @@ export interface GrowthDay {
   stars: number;
   checkedIn: boolean;
   partial: boolean;
+  /** 当天达成连击奖励，日历显示 🎁 */
+  rewarded: boolean;
+}
+
+export interface PendingStreakReward {
+  id: number;
+  achievedOn: string;
+  streakDays: number;
+  baseStars: number;
+  stars: number;
+  percent: number;
 }
 
 export interface GrowthBalance {
@@ -22,4 +33,5 @@ export interface GrowthSnapshot {
   monthStars: number;
   days: GrowthDay[];
   balances: GrowthBalance[];
+  pendingRewards: PendingStreakReward[];
 }

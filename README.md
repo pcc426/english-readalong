@@ -96,6 +96,7 @@ npm run dev
 | `LFASR_EXTRACT_AUDIO`                                 | 否            | 关闭                  | 设为 `1` 时先用 ffmpeg 抽 16kHz 单声道音轨再提交；LFASR 拒收视频文件时打开                                                      |
 | `LFASR_PAUSE_MS`                                      | 否            | `700`               | 无句末标点时按停顿切句的阈值（毫秒）。调小切得更碎，调大合并更多                                                                        |
 | `DB_PATH`                                             | 否            | `data/readalong.db` | SQLite 数据库路径                                                                                            |
+| `STREAK_REWARD_PERCENT`                               | 否            | `30`                | 连续打卡连击奖励比例（百分比，0–100，可小数）：连续打卡达到 5 的倍数时，按最近 5 天打卡星的该比例发奖                                       |
 | `CONTENT_DIR`                                         | 否            | `content/units`     | 随代码标准内容包目录；本仓库已无随代码内容，目录缺失视为空                                                                           |
 | `CONTENT_DATA_DIR`                                    | 否            | `data/content`      | 运行时内容包目录：自定义内容按账号分目录，另有 `standard/` 存放运行时制作的标准内容                                                        |
 | `UPLOADS_DIR`                                         | 否            | `data/uploads`      | 上传视频目录，按账号分目录                                                                                           |

@@ -9,12 +9,20 @@ import {
   shiftMonth,
 } from "./beijing-date";
 import { totalStars } from "./star-ledger";
+import {
+  claimedRewardStarsBetween,
+  pendingStreakRewards,
+  rewardedDaysInRange,
+  type PendingStreakReward,
+} from "./streak-reward";
 
 export interface GrowthDay {
   date: string;
   stars: number;
   checkedIn: boolean;
   partial: boolean;
+  /** 当天达成的连击奖励（pending 或 claimed），用于日历 🎁 记号 */
+  rewarded: boolean;
 }
 
 export interface GrowthBalance {
@@ -33,6 +41,8 @@ export interface GrowthSnapshot {
   monthStars: number;
   days: GrowthDay[];
   balances: GrowthBalance[];
+  /** 待领取的连击奖励，按达成日升序 */
+  pendingRewards: PendingStreakReward[];
 }
 
 export function growthSnapshot(
@@ -79,6 +89,9 @@ export function growthSnapshot(
     )
     .all(accountId, monthStart, nextMonthStart) as Array<{ date: string }>;
   const attemptDays = new Set(attemptRows.map((row) => row.date));
+  const rewardDays = preLaunch
+    ? new Set<string>()
+    : rewardedDaysInRange(db, accountId, monthStart, monthEnd);
 
   const days = monthDates(month).map((date) => {
     const stars = preLaunch ? 0 : (runDayMap.get(date) ?? 0);
@@ -88,12 +101,19 @@ export function growthSnapshot(
       !checkedIn &&
       attemptDays.has(date) &&
       date >= launchDate;
-    return { date, stars, checkedIn, partial };
+    return {
+      date,
+      stars,
+      checkedIn,
+      partial,
+      rewarded: !preLaunch && rewardDays.has(date),
+    };
   });
 
   const monthStars = preLaunch
     ? 0
-    : runRows.reduce((sum, row) => sum + row.stars, 0);
+    : runRows.reduce((sum, row) => sum + row.stars, 0) +
+      claimedRewardStarsBetween(db, accountId, monthStart, monthEnd);
 
   let balances: GrowthBalance[] = [];
   if (!preLaunch) {
@@ -151,5 +171,6 @@ export function growthSnapshot(
     monthStars,
     days,
     balances,
+    pendingRewards: pendingStreakRewards(db, accountId),
   };
 }

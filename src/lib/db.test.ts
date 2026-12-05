@@ -326,6 +326,134 @@ describe("openDb 的 star_ledger（V0.4）", () => {
   });
 });
 
+describe("openDb 的 star_ledger reward kind 迁移（V0.5.2）", () => {
+  function createV051LegacyDb(dbPath: string): void {
+    const db = new Database(dbPath);
+    db.exec(`
+      CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        is_admin INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE star_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        kind TEXT NOT NULL CHECK (kind IN ('baseline', 'run')),
+        unit_id TEXT NOT NULL,
+        run_id TEXT,
+        stars INTEGER NOT NULL,
+        base_stars INTEGER NOT NULL,
+        doubled INTEGER NOT NULL DEFAULT 0,
+        occurred_on TEXT NOT NULL,
+        week_start TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE UNIQUE INDEX idx_star_ledger_run
+        ON star_ledger (account_id, run_id) WHERE run_id IS NOT NULL;
+      CREATE UNIQUE INDEX idx_star_ledger_baseline
+        ON star_ledger (account_id, unit_id) WHERE kind = 'baseline';
+      CREATE INDEX idx_star_ledger_account_day
+        ON star_ledger (account_id, occurred_on);
+      CREATE INDEX idx_star_ledger_account_week
+        ON star_ledger (account_id, unit_id, week_start);
+    `);
+    db.prepare(
+      `INSERT INTO accounts (id, email, password_hash) VALUES ('acc-1', 'legacy@test.com', 'x')`
+    ).run();
+    db.prepare(
+      `INSERT INTO star_ledger
+         (account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start)
+       VALUES ('acc-1', 'baseline', 'u1', NULL, 5, 5, 0, '2026-11-01', NULL)`
+    ).run();
+    db.close();
+  }
+
+  it("旧库重建表：保留数据、允许 reward、索引恢复、重复 openDb 幂等", () => {
+    const p = path.join(makeDbDir("ra-reward-migrate-"), "readalong.db");
+    createV051LegacyDb(p);
+
+    const db = openDb(p);
+    try {
+      const table = db
+        .prepare(
+          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'star_ledger'"
+        )
+        .get() as { sql: string };
+      expect(table.sql).toContain("'reward'");
+
+      expect(
+        db.prepare("SELECT kind, stars FROM star_ledger").all()
+      ).toEqual([{ kind: "baseline", stars: 5 }]);
+
+      db.prepare(
+        `INSERT INTO star_ledger
+           (account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start)
+         VALUES ('acc-1', 'reward', 'streak-reward', NULL, 7, 7, 0, '2026-12-05', NULL)`
+      ).run();
+      const max = db
+        .prepare("SELECT MAX(id) AS id FROM star_ledger")
+        .get() as { id: number };
+      expect(max.id).toBe(2);
+
+      const indexes = (
+        db.prepare("PRAGMA index_list(star_ledger)").all() as Array<{
+          name: string;
+        }>
+      ).map((row) => row.name);
+      expect(indexes).toEqual(
+        expect.arrayContaining([
+          "idx_star_ledger_run",
+          "idx_star_ledger_baseline",
+          "idx_star_ledger_account_day",
+          "idx_star_ledger_account_week",
+        ])
+      );
+      expect(
+        (
+          db
+            .prepare(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'streak_rewards'"
+            )
+            .get() as { name: string }
+        ).name
+      ).toBe("streak_rewards");
+    } finally {
+      db.close();
+    }
+
+    const again = openDb(p);
+    try {
+      expect(
+        again.prepare("SELECT COUNT(*) AS n FROM star_ledger").get()
+      ).toEqual({ n: 2 });
+    } finally {
+      again.close();
+    }
+  });
+
+  it("新库建表即支持 reward", () => {
+    const p = path.join(makeDbDir("ra-reward-fresh-"), "readalong.db");
+    const db = openDb(p);
+    try {
+      db.prepare(
+        `INSERT INTO accounts (id, email, password_hash) VALUES ('acc-1', 'fresh@test.com', 'x')`
+      ).run();
+      db.prepare(
+        `INSERT INTO star_ledger
+           (account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start)
+         VALUES ('acc-1', 'reward', 'streak-reward', NULL, 3, 3, 0, '2026-12-05', NULL)`
+      ).run();
+      expect(
+        db.prepare("SELECT kind, stars FROM star_ledger").all()
+      ).toEqual([{ kind: "reward", stars: 3 }]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("openDb 的商城三表（V0.5，票 01）", () => {
   function tableNames(db: Db): string[] {
     return (

@@ -76,6 +76,14 @@ export function Calendar({
               <div className="h-3 text-center text-[10px] font-bold leading-none text-emerald-600">
                 {isToday ? "今天" : ""}
               </div>
+              {day?.rewarded && (
+                <span
+                  className="absolute bottom-1 left-1.5 text-[10px] leading-none"
+                  aria-label="连击奖励"
+                >
+                  🎁
+                </span>
+              )}
             </div>
           );
         })}
@@ -89,6 +97,7 @@ export function Calendar({
           练习过 · 未完成整条内容
         </span>
         <span className="flex items-center gap-1">🌟 当天获得星星</span>
+        <span className="flex items-center gap-1">🎁 连击奖励</span>
       </div>
     </div>
   );

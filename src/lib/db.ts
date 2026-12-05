@@ -56,11 +56,12 @@ export function openDb(dbPath: string): Database.Database {
     );
 
     -- V0.4 星星账本：只增不减的账号级流水。
-    -- baseline = 上线时按内容历史最好星一次性折算；run = 一次完整练习的入账。
+    -- baseline = 上线时按内容历史最好星一次性折算；run = 一次完整练习的入账；
+    -- reward = 连续打卡连击奖励（领取时按领取日入账，V0.5.2）。
     CREATE TABLE IF NOT EXISTS star_ledger (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       account_id TEXT NOT NULL REFERENCES accounts(id),
-      kind TEXT NOT NULL CHECK (kind IN ('baseline', 'run')),
+      kind TEXT NOT NULL CHECK (kind IN ('baseline', 'run', 'reward')),
       unit_id TEXT NOT NULL,
       run_id TEXT,
       stars INTEGER NOT NULL,
@@ -78,6 +79,27 @@ export function openDb(dbPath: string): Database.Database {
       ON star_ledger (account_id, occurred_on);
     CREATE INDEX IF NOT EXISTS idx_star_ledger_account_week
       ON star_ledger (account_id, unit_id, week_start);
+
+    -- V0.5.2 连续打卡连击奖励：每个达成日一行，pending 领取后转 claimed。
+    -- settled = 金额算出 0 的里程碑，不发奖但防止同日重复判定。
+    CREATE TABLE IF NOT EXISTS streak_rewards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id TEXT NOT NULL REFERENCES accounts(id),
+      achieved_on TEXT NOT NULL,
+      streak_days INTEGER NOT NULL,
+      base_stars INTEGER NOT NULL,
+      stars INTEGER NOT NULL,
+      -- 生成时的奖励比例快照：之后改 .env 不影响已生成奖励的文案与金额
+      percent REAL NOT NULL DEFAULT 30,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'claimed', 'settled')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      claimed_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_streak_rewards_account_day
+      ON streak_rewards (account_id, achieved_on);
+    CREATE INDEX IF NOT EXISTS idx_streak_rewards_account_status
+      ON streak_rewards (account_id, status);
 
     -- 内容草稿（校对中间态只存 SQLite，不进内容包文件；spec Implementation Decisions）
     -- type 预留 standard：管理员将来用同一条上传/校对管线制作教材内容
@@ -163,6 +185,10 @@ export function openDb(dbPath: string): Database.Database {
     CREATE INDEX IF NOT EXISTS idx_star_redemptions_prize
       ON star_redemptions (prize_id);
   `);
+  // V0.5.2：旧库的 star_ledger 只允许 baseline/run，建表 CHECK 无法 ALTER，需重建。
+  migrateStarLedgerRewardKind(db);
+  // 本版本开发期内建出的 streak_rewards 可能还没有比例快照列。
+  addColumnIfMissing(db, "streak_rewards", "percent", "percent REAL NOT NULL DEFAULT 30");
   // 既有库补列（12 号票）：CREATE TABLE IF NOT EXISTS 对旧库不生效，缺列时 ALTER 补上。
   // SQLite 的 ALTER TABLE 无 IF NOT EXISTS，按 table_info 逐列判断；新库建表已含列则空操作。
   addColumnIfMissing(db, "content_drafts", "unit_id", "unit_id TEXT");
@@ -193,6 +219,64 @@ function addColumnIfMissing(
   }>;
   if (!columns.some((c) => c.name === column)) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${decl}`);
+  }
+}
+
+/**
+ * 旧版 star_ledger 的 kind CHECK 不含 'reward'。SQLite 不能直接改 CHECK，
+ * 按官方推荐的「建新表 → 拷数据 → 删旧表 → 改名」重建，并恢复全部索引。
+ * 已含 'reward' 的库（新库或已迁移）直接跳过，保证 openDb 幂等。
+ */
+function migrateStarLedgerRewardKind(db: Database.Database): void {
+  const table = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'star_ledger'")
+    .get() as { sql: string } | undefined;
+  if (!table || table.sql.includes("'reward'")) return;
+
+  const foreignKeys = db.pragma("foreign_keys", { simple: true }) as number;
+  db.pragma("foreign_keys = OFF");
+  try {
+    db.transaction(() => {
+      // 并发首启时另一个连接可能已完成迁移，事务内再确认一次，避免重复重建。
+      const current = db
+        .prepare(
+          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'star_ledger'"
+        )
+        .get() as { sql: string } | undefined;
+      if (!current || current.sql.includes("'reward'")) return;
+
+      db.exec(`
+        CREATE TABLE star_ledger_migrated (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id TEXT NOT NULL REFERENCES accounts(id),
+          kind TEXT NOT NULL CHECK (kind IN ('baseline', 'run', 'reward')),
+          unit_id TEXT NOT NULL,
+          run_id TEXT,
+          stars INTEGER NOT NULL,
+          base_stars INTEGER NOT NULL,
+          doubled INTEGER NOT NULL DEFAULT 0,
+          occurred_on TEXT NOT NULL,
+          week_start TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO star_ledger_migrated
+          (id, account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start, created_at)
+          SELECT id, account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start, created_at
+          FROM star_ledger;
+        DROP TABLE star_ledger;
+        ALTER TABLE star_ledger_migrated RENAME TO star_ledger;
+        CREATE UNIQUE INDEX idx_star_ledger_run
+          ON star_ledger (account_id, run_id) WHERE run_id IS NOT NULL;
+        CREATE UNIQUE INDEX idx_star_ledger_baseline
+          ON star_ledger (account_id, unit_id) WHERE kind = 'baseline';
+        CREATE INDEX idx_star_ledger_account_day
+          ON star_ledger (account_id, occurred_on);
+        CREATE INDEX idx_star_ledger_account_week
+          ON star_ledger (account_id, unit_id, week_start);
+      `);
+    })();
+  } finally {
+    db.pragma(`foreign_keys = ${foreignKeys ? "ON" : "OFF"}`);
   }
 }
 

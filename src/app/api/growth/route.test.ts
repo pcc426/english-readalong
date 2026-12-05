@@ -53,11 +53,13 @@ describe("GET /api/growth", () => {
     expect(body.monthStars).toBe(30);
     expect(body.preLaunch).toBe(false);
     expect(body.streakDays).toBe(1);
+    expect(body.pendingRewards).toEqual([]);
     expect(body.days.find((d: { date: string }) => d.date === today)).toEqual({
       date: today,
       stars: 30,
       checkedIn: true,
       partial: false,
+      rewarded: false,
     });
     expect(body.balances[body.balances.length - 1]).toEqual({
       date: today,

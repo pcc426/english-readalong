@@ -260,3 +260,104 @@ describe("latestAwardedRunStars / totalStars", () => {
     expect(totalStars(db, "acct-a")).toBe(5);
   });
 });
+
+describe("awardRunIfComplete 触发连击奖励", () => {
+  function seedRun(
+    db: ReturnType<typeof setupLedgerDb>,
+    date: string,
+    stars = 10
+  ): void {
+    db.prepare(
+      `INSERT INTO star_ledger
+         (account_id, kind, unit_id, run_id, stars, base_stars, doubled, occurred_on, week_start)
+       VALUES ('acct-a', 'run', 'seed', ?, ?, ?, 0, ?, NULL)`
+    ).run(`seed-${date}`, stars, stars, date);
+  }
+
+  function rewardRows(db: ReturnType<typeof setupLedgerDb>) {
+    return db
+      .prepare(
+        "SELECT achieved_on, streak_days, base_stars, stars, status FROM streak_rewards ORDER BY achieved_on"
+      )
+      .all() as Array<{
+      achieved_on: string;
+      streak_days: number;
+      base_stars: number;
+      stars: number;
+      status: string;
+    }>;
+  }
+
+  it("当天第一轮连到第 5 天生成奖励；同日第二轮不重复", () => {
+    const db = setupLedgerDb();
+    for (const date of ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]) {
+      seedRun(db, date);
+    }
+    attempt(db, "u1", 0, 3, "run-5");
+    attempt(db, "u1", 1, 2, "run-5");
+    awardRunIfComplete(db, {
+      accountId: "acct-a",
+      unitId: "u1",
+      runId: "run-5",
+      sentenceCount: 2,
+      completedAt: "2026-11-05 01:00:00",
+    });
+
+    // 前 4 天各 10 星 + 本轮 5 星 = 45；30% = 13.5 → 14
+    expect(rewardRows(db)).toEqual([
+      {
+        achieved_on: "2026-11-05",
+        streak_days: 5,
+        base_stars: 45,
+        stars: 14,
+        status: "pending",
+      },
+    ]);
+
+    // 同日第二轮：连续天数没有再次推进，不生成第二条
+    attempt(db, "u2", 0, 3, "run-5b");
+    attempt(db, "u2", 1, 3, "run-5b");
+    awardRunIfComplete(db, {
+      accountId: "acct-a",
+      unitId: "u2",
+      runId: "run-5b",
+      sentenceCount: 2,
+      completedAt: "2026-11-05 02:00:00",
+    });
+    expect(rewardRows(db)).toHaveLength(1);
+  });
+
+  it("今天已有 run（例如上线前的第一轮）时，后续轮次不补触发", () => {
+    const db = setupLedgerDb();
+    for (const date of ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]) {
+      seedRun(db, date);
+    }
+    attempt(db, "u1", 0, 3, "run-later");
+    attempt(db, "u1", 1, 2, "run-later");
+    awardRunIfComplete(db, {
+      accountId: "acct-a",
+      unitId: "u1",
+      runId: "run-later",
+      sentenceCount: 2,
+      completedAt: "2026-11-05 03:00:00",
+    });
+    expect(rewardRows(db)).toEqual([]);
+  });
+
+  it("第 4 天不是里程碑，不生成", () => {
+    const db = setupLedgerDb();
+    for (const date of ["2026-11-01", "2026-11-02", "2026-11-03"]) {
+      seedRun(db, date);
+    }
+    attempt(db, "u1", 0, 3, "run-4");
+    attempt(db, "u1", 1, 2, "run-4");
+    awardRunIfComplete(db, {
+      accountId: "acct-a",
+      unitId: "u1",
+      runId: "run-4",
+      sentenceCount: 2,
+      completedAt: "2026-11-04 01:00:00",
+    });
+    expect(rewardRows(db)).toEqual([]);
+  });
+});
