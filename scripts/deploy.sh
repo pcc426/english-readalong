@@ -46,12 +46,17 @@ echo "==> $HOST 从 origin/main 拉取代码"
 ssh "$HOST" "cd '$APP_DIR' && git fetch origin && git reset --hard origin/main"
 
 # 4. 敏感文件单独传（不进 git，只存在本机与服务器）
-echo "==> 传输 .env 与 reset-password.ts（敏感文件，不进 git）"
+echo "==> 传输 .env、reset-password.ts 与 set-content-visibility.ts（敏感文件，不进 git）"
 rsync -q .env "$HOST:$APP_DIR/.env"
 if [ -f scripts/reset-password.ts ]; then
   rsync -q scripts/reset-password.ts "$HOST:$APP_DIR/scripts/reset-password.ts"
 else
   echo "⚠ 本地没有 scripts/reset-password.ts，跳过（服务器上已有的不会被删）"
+fi
+if [ -f scripts/set-content-visibility.ts ]; then
+  rsync -q scripts/set-content-visibility.ts "$HOST:$APP_DIR/scripts/set-content-visibility.ts"
+else
+  echo "⚠ 本地没有 scripts/set-content-visibility.ts，跳过（服务器上已有的不会被删）"
 fi
 
 # 5. 远程安装依赖并构建（better-sqlite3 预编译包走 npmmirror，避免 VPS 拉 GitHub 超时）

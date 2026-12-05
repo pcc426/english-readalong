@@ -197,8 +197,9 @@ data/
 
 **之后的每次发版**：本地执行 `./scripts/deploy.sh <host>`（如 `english-vps`）——
 脚本会先检查工作区干净、并列出未 push 提交让你选「push 部署最新」或「按远端部署」；
-服务器 `git fetch && git reset --hard origin/main` 拉代码，单独传 `.env` 与
-`scripts/reset-password.ts`，然后远程 `npm ci && npm run build` → `pm2 reload`。
+服务器 `git fetch && git reset --hard origin/main` 拉代码，单独传 `.env`、
+`scripts/reset-password.ts` 与 `scripts/set-content-visibility.ts`，然后远程
+`npm ci && npm run build` → `pm2 reload`。
 
 ### 从 V0.2.x 升级到 V0.3.x（发版后一次性步骤）
 
@@ -280,6 +281,7 @@ npx tsx --env-file=.env scripts/set-content-visibility.ts public       # 开放�
 - `public` 不加 `--yes` 时进入交互确认：必须键入 `public` 才会生效，防止误操作；脚本自动化时用 `public --yes`。
 - 切换立即写入 `app_settings`，无需重启进程；管理页刷新后状态行同步更新。
 - 界面与 `PUT /api/admin/content-visibility` 均已移除写入口，脚本是唯一路径。
+- 该脚本不在 git 仓库中；`./scripts/deploy.sh` 会在部署时把它单独 rsync 到服务器（本机没有时跳过，服务器已有文件保留），也可手动 scp。
 - 执行前请确认：监管所需功能已就绪，且已与家人沟通影响范围。
 
 常用命令：
