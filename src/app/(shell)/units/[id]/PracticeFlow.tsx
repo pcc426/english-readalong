@@ -461,7 +461,8 @@ export default function PracticeFlow({
   useEffect(() => {
     if (!practice) return;
     if (state.step !== "scored") return;
-    const pool = PRAISE[state.result.stars] ?? [];
+    // 0 星（60 分以下）沿用一星档的「Try again!」鼓励
+    const pool = PRAISE[Math.max(1, state.result.stars)] ?? [];
     if (pool.length === 0) return;
     const level = state.result.stars;
     const i = (praiseCursor.current[level] ?? 0) % pool.length;

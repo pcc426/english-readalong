@@ -58,6 +58,7 @@ describe("单元完成度分布", () => {
       threeStar: 0,
       twoStar: 0,
       oneStar: 0,
+      zeroStar: 0,
       unpracticed: 100,
     });
   });
@@ -71,12 +72,29 @@ describe("单元完成度分布", () => {
     attempt(db, unit.id, 1, 91, 3);
     attempt(db, unit.id, 2, 60, 1);
     const dist = completionDistribution(db, unit);
-    expect(dist.bestStars).toEqual([3, 3, 1, 0]);
+    expect(dist.bestStars).toEqual([3, 3, 1, null]);
     expect(dist.percentages).toEqual({
       threeStar: 50,
       twoStar: 0,
       oneStar: 25,
+      zeroStar: 0,
       unpracticed: 25,
+    });
+  });
+
+  it("0 星是练过但没读好，不计入未练", () => {
+    const db = makeDb();
+    const unit = makeUnit(2);
+    attempt(db, unit.id, 0, 55, 0);
+
+    const dist = completionDistribution(db, unit);
+    expect(dist.bestStars).toEqual([0, null]);
+    expect(dist.percentages).toEqual({
+      threeStar: 0,
+      twoStar: 0,
+      oneStar: 0,
+      zeroStar: 50,
+      unpracticed: 50,
     });
   });
 
@@ -143,6 +161,7 @@ describe("按账号统计（票 10 归属隔离）", () => {
       threeStar: 100,
       twoStar: 0,
       oneStar: 0,
+      zeroStar: 0,
       unpracticed: 0,
     });
     const distB = completionDistribution(db, unit, { owner: "acct-b" });
@@ -150,6 +169,7 @@ describe("按账号统计（票 10 归属隔离）", () => {
       threeStar: 0,
       twoStar: 0,
       oneStar: 50,
+      zeroStar: 0,
       unpracticed: 50,
     });
   });

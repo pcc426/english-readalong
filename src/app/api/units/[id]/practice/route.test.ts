@@ -153,15 +153,15 @@ describe("POST /api/units/[id]/practice", () => {
     expect(overview?.percentages.threeStar).toBe(50);
   });
 
-  it("星级边界：89/90/74/75 → 两星/三星/一星/两星，且每次练习都落库", async () => {
+  it("星级边界：89/90/59/60 → 两星/三星/0 星/一星，且每次练习都落库", async () => {
     setupEnv();
-    setScoringService(new FakeScoringService([89, 90, 74, 75]));
+    setScoringService(new FakeScoringService([89, 90, 59, 60]));
     const stars: number[] = [];
     for (let i = 0; i < 4; i++) {
       const res = await post(0, fakeWav());
       stars.push((await res.json()).stars);
     }
-    expect(stars).toEqual([2, 3, 1, 2]);
+    expect(stars).toEqual([2, 3, 0, 1]);
     // 低分重练也落库，最好成绩取最高的 90
     expect(getContentDetail("u2-dragon-dance")?.sentences[0].bestScore).toBe(90);
     // 区分性断言：4 次提交 = 4 行记录（若只在新纪录时落库会是 2 行）

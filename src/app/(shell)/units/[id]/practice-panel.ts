@@ -29,7 +29,7 @@ export function replayControl(step: FlowState["step"], isPaused: boolean): Repla
 }
 
 export interface CellStars {
-  /** 句格序号下方的小字：读过＝★×n，未练＝「未练」 */
+  /** 句格序号下方的小字：读过＝★×n（含 0 星），未练＝「未练」 */
   text: string;
   /** true＝读过（amber-500 加粗）；false＝未练（slate-400 常规） */
   learned: boolean;

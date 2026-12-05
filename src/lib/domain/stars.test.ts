@@ -11,12 +11,20 @@ describe("星级映射", () => {
     expect(mapScoreToStars(89)).toBe(2);
   });
 
-  it("75 分为两星（含边界）", () => {
-    expect(mapScoreToStars(75)).toBe(2);
+  it("70 分为两星（含边界）", () => {
+    expect(mapScoreToStars(70)).toBe(2);
   });
 
-  it("74 分及以下为一星", () => {
-    expect(mapScoreToStars(74)).toBe(1);
-    expect(mapScoreToStars(0)).toBe(1);
+  it("69 分为一星（两星线下）", () => {
+    expect(mapScoreToStars(69)).toBe(1);
+  });
+
+  it("60 分为一星（含边界）", () => {
+    expect(mapScoreToStars(60)).toBe(1);
+  });
+
+  it("59 分及以下为 0 星", () => {
+    expect(mapScoreToStars(59)).toBe(0);
+    expect(mapScoreToStars(0)).toBe(0);
   });
 });

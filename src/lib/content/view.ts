@@ -25,6 +25,7 @@ export interface ContentOverview {
     threeStar: number;
     twoStar: number;
     oneStar: number;
+    zeroStar: number;
     unpracticed: number;
   };
   encouragement: string;

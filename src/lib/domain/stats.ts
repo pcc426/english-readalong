@@ -4,12 +4,13 @@ import { mapScoreToStars, type BestStars } from "./stars";
 
 export interface CompletionDistribution {
   totalSentences: number;
-  /** 每句最好成绩的星级，未练为 0 */
+  /** 每句最好成绩的星级，未练为 null */
   bestStars: BestStars[];
   percentages: {
     threeStar: number;
     twoStar: number;
     oneStar: number;
+    zeroStar: number;
     unpracticed: number;
   };
 }
@@ -70,12 +71,11 @@ export function completionDistribution(
 
   const bestStars: BestStars[] = unit.sentences.map((_, index) => {
     const best = bestByIndex.get(index);
-    return best == null ? 0 : mapScoreToStars(best.score);
+    return best == null ? null : mapScoreToStars(best.score);
   });
 
   const total = unit.sentences.length;
   const count = (stars: BestStars) => bestStars.filter((s) => s === stars).length;
-  const unpracticed = bestStars.filter((s) => s === 0).length;
   const pct = (n: number) => Math.round((n / total) * 100);
 
   return {
@@ -85,7 +85,8 @@ export function completionDistribution(
       threeStar: pct(count(3)),
       twoStar: pct(count(2)),
       oneStar: pct(count(1)),
-      unpracticed: pct(unpracticed),
+      zeroStar: pct(count(0)),
+      unpracticed: pct(count(null)),
     },
   };
 }

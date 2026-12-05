@@ -127,6 +127,7 @@ describe("GET /api/units", () => {
       threeStar: 0,
       twoStar: 0,
       oneStar: 0,
+      zeroStar: 0,
       unpracticed: 100,
     });
     expect(typeof unit.encouragement).toBe("string");
